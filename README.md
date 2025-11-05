@@ -53,13 +53,20 @@ DatabricksでALS (Alternating Least Squares) を使用した、スケーラブ�
 - **ライセンス**: CC0: Public Domain
 
 ### データ規模
-- **レビュー数**: 約1,102,920件
-- **製品数**: 約8,495製品（スキンケア特化）
+- **レビュー数**: 約1,102,920件（**Skincareカテゴリのみ**）
+- **製品数**: 約8,495製品（製品マスターには全カテゴリ含む、レビューはSkincareのみ）
 - **ユーザー数**: 約67万人
 - **評価範囲**: 1〜5（星）
 
+### データ構成の注意点
+Kaggleデータセットは以下の2つのCSVから構成されます：
+- **product_info.csv**: Sephoraの全製品（Skincare、Makeup、Haircare、Fragrance等）
+- **reviews_*.csv**: **Skincareカテゴリのみ**のレビュー（約100万件、2,000+製品）
+
+このため、レコメンダーシステムはSkincareカテゴリに特化しています。
+
 ### 製品タイプ
-このデータセットはスキンケア製品に特化しており、`secondary_category`に詳細な製品タイプが含まれます：
+レビューデータに含まれるスキンケア製品は、`secondary_category`に詳細な製品タイプが含まれます：
 - モイスチャライザー
 - クレンザー
 - セラム
@@ -169,13 +176,15 @@ ALS（モデルベース）:
 ### Unity Catalogテーブル
 ```
 takaakiyayoi_catalog.sephora.
-├── products              # 製品マスター
-├── reviews               # レビューデータ
-├── products_indexed      # 数値ID付き製品情報
-├── ratings               # 評価データ（ALSモデル用）
+├── products              # 製品マスター（全カテゴリ: Skincare、Makeup、Haircare等）
+├── reviews               # レビューデータ（Skincareカテゴリのみ）
+├── products_indexed      # 数値ID付き製品情報（レビューがある製品 = Skincareのみ）
+├── ratings               # 評価データ（ALSモデル用、Skincareのみ）
 ├── user_mapping          # ユーザーIDマッピング
-└── product_mapping       # 製品IDマッピング
+└── product_mapping       # 製品IDマッピング（レビューがある製品のみ）
 ```
+
+**注**: レビューデータはSkincareカテゴリのみですが、製品マスター(`products`)には全カテゴリが含まれます。レコメンダーシステムで使用するテーブル(`products_indexed`、`ratings`)はレビューがある製品（Skincare）のみです。
 
 ### Unity Catalogモデル
 ```
