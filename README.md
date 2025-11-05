@@ -1,15 +1,49 @@
-# Sephora製品レコメンダーシステム - ALSデモ
+# Sephora スキンケアレコメンダーシステム - ALSデモ
 
-DatabricksでALS (Alternating Least Squares) を使用した、スケーラブルな化粧品・スキンケア製品レコメンデーションシステムのデモノートブックです。
+DatabricksでALS (Alternating Least Squares) を使用した、スケーラブルなスキンケア製品レコメンデーションシステムのデモです。
 
-## このノートブックの特徴
+## このデモの特徴
 
-- **実行時間**: 約20-30分で完了
-- **データセット**: Sephora Products and Skincare Reviews（約110万レビュー）
+- **2つのノートブック構成**: データ準備 + モデルトレーニング
+- **実行時間**: データ準備5-10分 + モデルトレーニング20-30分
+- **データセット**: Sephora Products and Skincare Reviews（約110万レビュー、8,500製品）
 - **アルゴリズム**: Apache Spark MLlibのALS（行列分解）
+- **Unity Catalog統合**: テーブル・モデル・リネージの一元管理
 - **MLflow統合**: 実験管理とモデル記録を自動化
+- **SQL + Python**: ダッシュボード・Genie対応のEDA
 - **スケーラビリティ**: 100万から10億評価まで同じコードで対応可能
-- **難易度**: 初級〜中級
+
+## ノートブック構成
+
+### 1. sephora_data_preparation.py
+**データ準備とUnity Catalogテーブル作成**
+
+- Unity Catalog VolumeからCSV読み込み
+- データクリーニングとID変換
+- 6つのテーブルを作成:
+  - `products` - 製品マスター
+  - `reviews` - レビューデータ
+  - `products_indexed` - 数値ID付き製品情報
+  - `ratings` - 評価データ（ALSモデル用）
+  - `user_mapping` - ユーザーIDマッピング
+  - `product_mapping` - 製品IDマッピング
+
+**実行時間**: 約5-10分
+
+### 2. sephora_recommender_als_demo.py
+**ALSモデルのトレーニングと推薦生成**
+
+1. データセットの準備（Unity Catalogテーブル読み込み）
+2. データの探索的分析（SQL・Python）
+3. データの分割（トレーニング/テスト）
+4. ALSモデルのトレーニング
+5. モデルの評価と可視化
+6. レコメンデーションの生成
+7. MLflow統合
+8. Unity Catalogモデル登録
+9. まとめ
+
+**実行時間**: 約20-30分
 
 ## データセット情報
 
@@ -20,37 +54,19 @@ DatabricksでALS (Alternating Least Squares) を使用した、スケーラブ�
 
 ### データ規模
 - **レビュー数**: 約1,102,920件
-- **製品数**: 約8,495製品
-- **ユーザー数**: 約67万人（推定）
+- **製品数**: 約8,495製品（スキンケア特化）
+- **ユーザー数**: 約67万人
 - **評価範囲**: 1〜5（星）
 
-### データ構造
-
-#### product_info.csv（製品情報）
-- `product_id`: 製品ID
-- `product_name`: 製品名
-- `brand_name`: ブランド名
-- `price_usd`: 価格（USD）
-- `rating`: 平均評価
-- `reviews`: レビュー数
-- `primary_category`: 主カテゴリ
-- `secondary_category`: 副カテゴリ
-- `tertiary_category`: 詳細カテゴリ
-
-#### reviews_*.csv（レビューデータ、5ファイルに分割）
-- `author_id`: レビュアーID（ユーザーID）
-- `rating`: 評価（1-5）
-- `is_recommended`: 推奨フラグ
-- `review_text`: レビュー本文
-- `submission_time`: 投稿日時
-- `product_id`: 製品ID
-- `product_name`: 製品名
-- `brand_name`: ブランド名
-- `price_usd`: 価格
-- `skin_tone`: 肌の色
-- `eye_color`: 瞳の色
-- `skin_type`: 肌質
-- `hair_color`: 髪の色
+### 製品タイプ
+このデータセットはスキンケア製品に特化しており、`secondary_category`に詳細な製品タイプが含まれます：
+- モイスチャライザー
+- クレンザー
+- セラム
+- フェイスマスク
+- アイクリーム
+- トナー
+など
 
 ## なぜALS × Sparkなのか
 
@@ -63,23 +79,23 @@ DatabricksでALS (Alternating Least Squares) を使用した、スケーラブ�
 ALS:            「ユーザーと製品の相性を予測する」→ 隠れた特徴を学習
 ```
 
-**具体例（化粧品版）**:
+**具体例（スキンケア版）**:
 
 従来のCF（メモリベース）:
 ```
-ユーザーA: リップA★5, マスカラB★5, ファンデC★2
-ユーザーB: リップA★5, マスカラB★4, ファンデC★2
-→ 「AとBは似ている」→ BがアイシャドウDに★5 → Aにも推薦
+ユーザーA: モイスチャライザーA★5, クレンザーB★5, セラムC★2
+ユーザーB: モイスチャライザーA★5, クレンザーB★4, セラムC★2
+→ 「AとBは似ている」→ BがアイクリームDに★5 → Aにも推薦
 ```
 
 ALS（モデルベース）:
 ```
 レビューデータから学習:
-  製品の特徴を発見 → リップA = [発色: 高, 保湿: 中, マット: 低, ...]
-  ユーザーの嗜好   → ユーザーA = [発色好き: 高, 保湿好き: 中, マット好き: 低, ...]
+  製品の特徴を発見 → モイスチャライザーA = [保湿力: 高, アンチエイジング: 中, 敏感肌向け: 低, ...]
+  ユーザーの嗜好   → ユーザーA = [保湿好き: 高, アンチエイジング好き: 中, 敏感肌: 低, ...]
 
 推薦時:
-  アイシャドウD = [発色: 高, マット: 中, ...]
+  アイクリームD = [保湿力: 高, アンチエイジング: 中, ...]
   ユーザーAの嗜好との相性 = 内積計算 → 高スコア → 推薦！
 ```
 
@@ -99,93 +115,104 @@ ALS（モデルベース）:
 4. **コスト効率**: オートスケーリングとスポットインスタンス
 5. **エンタープライズ対応**: Unity Catalog、監査ログ、ガバナンス
 
-**小規模データで学習 → そのまま本番スケールへ拡張可能！**
-
-## 内容
-
-このノートブックには以下が含まれています:
-
-1. **データセットの準備**
-   - Unity Catalog Volumeからデータ読み込み
-   - 複数のレビューファイルを統合
-   - 文字列IDを数値IDに変換
-
-2. **データ探索**
-   - 基本統計情報の表示
-   - 人気製品のランキング
-   - カテゴリ別・ブランド別の分析
-
-3. **ALSモデルのトレーニング**
-   - 協調フィルタリングの実装
-   - シンプルなパラメータ設定
-
-4. **モデル評価**
-   - RMSE・MAEによる性能評価
-   - 予測結果の確認
-
-5. **レコメンデーション生成**
-   - ユーザーへの製品推薦
-   - 類似製品の検索
-   - カテゴリ別・ブランド別の推薦分析
-
-6. **MLflow統合**
-   - パラメータの自動記録
-   - メトリクス（RMSE, MAE）の追跡
-   - モデルの自動保存
-   - 実験の比較と管理
-
-7. **結果の可視化**（Plotlyでインタラクティブ）
-   - 予測精度の散布図・誤差分布
-   - データのロングテール分析
-   - ユーザーごとの推薦スコア
-   - 推薦の多様性とカバレッジ分析
-   - カテゴリ別・ブランド別の推薦分布
-   - 日本語完全対応・ズーム可能な対話型グラフ
-
 ## 使い方
 
 ### 前提条件
 
-1. **データの配置**
-   - Unity Catalog VolumeにSephoraデータを配置
-   - パス: `/Volumes/takaakiyayoi_catalog/recommender/sephora/`
-   - 必要なファイル:
-     - `product_info.csv`
-     - `reviews_0-250.csv`
-     - `reviews_250-500.csv`
-     - `reviews_500-750.csv`
-     - `reviews_750-1250.csv`
-     - `reviews_1250-end.csv`
+1. **Databricksワークスペース**: Runtime 14.3 LTS ML以降
+2. **Unity Catalog**: 有効化済み
+3. **データセット**: KaggleからダウンロードしてVolume準備
 
-### Databricksでの実行
+### ステップ1: データの準備
 
-1. Databricksワークスペースにログイン
+1. Kaggleから[Sephora Dataset](https://www.kaggle.com/datasets/nadyinky/sephora-products-and-skincare-reviews)をダウンロード
 
-2. ノートブックをインポート:
-   - 左サイドバーの「Workspace」をクリック
-   - 「Import」を選択
-   - `sephora_recommender_als_demo.py` をアップロード
+2. ノートブック `sephora_data_preparation.py` を実行
+   - Unity Catalog VolumeとSchemaを自動作成
+   - データアップロード手順が表示される
+   - 6つのテーブルを自動作成
 
-3. クラスタを作成/選択:
-   - Runtime: Databricks Runtime 13.3 LTS以上推奨
-   - ノードタイプ: 中規模クラスタ推奨（例: i3.xlarge × 4）
+3. 必要なファイル（Volumeにアップロード）:
+   - `product_info.csv`
+   - `reviews_0-250.csv`
+   - `reviews_250-500.csv`
+   - `reviews_500-750.csv`
+   - `reviews_750-1250.csv`
+   - `reviews_1250-end.csv`
 
-4. ノートブックをクラスタにアタッチ
+### ステップ2: モデルのトレーニング
 
-5. 「Run All」で全セルを実行
+1. ノートブック `sephora_recommender_als_demo.py` を実行
+
+2. 自動的に以下が実行される:
+   - Unity CatalogテーブルからDE読み込み
+   - SQL + Pythonでの探索的分析
+   - ALSモデルのトレーニング
+   - モデル評価と可視化
+   - Unity Catalogへのモデル登録（リネージ付き）
 
 ## 推奨クラスタ設定
 
-このデモは約110万レビューを処理するため、中規模のクラスタを推奨します:
+### データ準備用（最小構成）
+- **Runtime**: Databricks Runtime 14.3 LTS以降
+- **ドライバー**: 4コア、16GB RAM
+- **ワーカー**: 2ノード、各4コア、16GB RAM
 
-- **Databricks Runtime**: 13.3 LTS以上
-- **ワーカー数**: 4台
-- **ノードタイプ**:
-  - AWS: i3.xlarge または m5.xlarge
-  - Azure: Standard_DS4_v2
-  - GCP: n1-standard-8
+### モデルトレーニング用（推奨構成）
+- **Runtime**: Databricks Runtime 14.3 LTS ML以降
+- **ドライバー**: 8コア、32GB RAM
+- **ワーカー**: 2-4ノード、各8コア、32GB RAM
+- **総コア数**: 24-40コア
 
-**注**: 小規模クラスタでも実行可能ですが、処理時間が長くなります。
+## 作成されるアセット
+
+### Unity Catalogテーブル
+```
+takaakiyayoi_catalog.sephora.
+├── products              # 製品マスター
+├── reviews               # レビューデータ
+├── products_indexed      # 数値ID付き製品情報
+├── ratings               # 評価データ（ALSモデル用）
+├── user_mapping          # ユーザーIDマッピング
+└── product_mapping       # 製品IDマッピング
+```
+
+### Unity Catalogモデル
+```
+takaakiyayoi_catalog.sephora.sephora_als_recommender
+├── Version 1
+│   ├── Signature（入力/出力スキーマ）
+│   ├── Parameters（rank, maxIter, regParam）
+│   ├── Metrics（RMSE, MAE）
+│   └── Lineage（ratingsテーブルへのリンク）
+└── Alias: Champion（本番用）
+```
+
+### MLflow Experiment
+```
+/Users/takaaki.yayoi@databricks.com/20251104_sephora_als/sephora_recommender_experiment
+└── Run: sephora_als_baseline
+    ├── Parameters
+    ├── Metrics
+    ├── Artifacts
+    └── Dataset Info（トレーニング/テストデータ）
+```
+
+## データリネージ
+
+Unity Catalogモデル登録により、以下のリネージが自動追跡されます：
+
+```
+ratings テーブル
+    ↓
+ALSモデル（トレーニング）
+    ↓
+sephora_als_recommender（Unity Catalogモデル）
+    ↓
+推薦結果
+```
+
+Unity CatalogのUIで視覚的に確認可能。
 
 ## 出力例
 
@@ -195,124 +222,71 @@ ALS（モデルベース）:
 テストデータのMAE = 0.65前後
 ```
 
-### 可視化グラフ（Plotly使用）
+### 可視化（Plotly使用）
 
-ノートブックには以下のような**インタラクティブな可視化**が含まれます：
+ノートブックには以下のインタラクティブな可視化が含まれます：
 
 1. **予測精度の可視化**
-   - 予測 vs 実際の評価の散布図（ズーム・ホバー可能）
+   - 予測 vs 実際の評価の散布図
    - 予測誤差のヒストグラム
-   - 評価分布の比較（重ねて表示）
+   - 評価分布の比較
    - 評価値ごとの予測分布（ボックスプロット）
 
 2. **データ分析**
-   - 製品の人気度分布（ロングテール、対数スケール）
-   - レビュー数 vs 平均評価の散布図（インタラクティブ）
+   - 製品の人気度分布（ロングテール）
+   - レビュー数 vs 平均評価の散布図
 
 3. **推薦結果**
-   - ユーザーごとのトップ10推薦とスコア（横棒グラフ、ホバーで詳細表示）
+   - ユーザーごとのトップ10推薦とスコア
    - 全推薦スコアの分布
-   - 最も推薦された製品トップ20（ホバーで製品名全表示）
+   - 最も推薦された製品トップ20
    - 推薦カバレッジ（円グラフ）
-   - カテゴリ別推薦分布
+   - 製品タイプ別推薦分布
    - ブランド別推薦分布
-
-**Plotlyの利点:**
-- 日本語が完全に表示される（文字化けなし）
-- グラフのズーム、パン、ホバーで詳細確認が可能
-- Databricksノートブックと完全互換
-
-### ユーザーへの推薦
-各ユーザーに対して、予測評価スコアの高い製品トップ10を推薦します。
-
-### 類似製品検索
-指定した製品に類似した製品を検索できます。
-
-## MLflowでの実験管理
-
-このノートブックはMLflowと統合されており、以下が自動的に記録されます：
-
-### 実験の確認方法
-
-1. Databricksワークスペースで左サイドバーの **「Experiments」** をクリック
-2. 実験名: `/Users/takaaki.yayoi@databricks.com/20251104_sephora_als/sephora_recommender_experiment`
-3. 各Runをクリックすると確認できる内容:
-   - **Parameters**: maxIter, regParam, rank, training/test件数
-   - **Metrics**: RMSE, MAE
-   - **Artifacts**: 保存されたALSモデル
-
-### モデルの読み込み
-
-```python
-import mlflow
-
-# Run IDを指定してモデルをロード
-logged_model = "runs:/<run_id>/als-model"
-loaded_model = mlflow.spark.load_model(logged_model)
-
-# 推薦を生成
-recommendations = loaded_model.recommendForAllUsers(10)
-```
-
-### 複数の実験を比較
-
-MLflow UIで複数のRunを選択し、パラメータとメトリクスを比較できます:
-- どのパラメータ設定が最良のRMSEを達成したか
-- ハイパーパラメータチューニングの効果
-- 実験の再現性の確保
 
 ## 次のステップ
 
-このデモノートブックを理解したら、以下の拡張を検討してください:
+このデモを完了したら、以下の拡張を検討してください：
 
-1. **ハイパーパラメータチューニング**
+### 1. **Databricks SQLダッシュボード**（優先）
+Unity Catalogテーブルを使用して：
+- 推薦結果の可視化
+- ビジネスメトリクスの監視
+- リアルタイムでのインサイト共有
 
-   グリッドサーチで最適なパラメータを探索
-   ```python
-   from pyspark.ml.tuning import ParamGridBuilder, CrossValidator
+### 2. **Genie**（優先）
+自然言語でデータ分析：
+- 「最も人気のあるブランドは？」
+- 「価格帯別の平均評価を教えて」
+- 「レビュー数の多い製品タイプは？」
 
-   paramGrid = ParamGridBuilder() \
-       .addGrid(als.rank, [10, 20, 30]) \
-       .addGrid(als.regParam, [0.01, 0.1, 1.0]) \
-       .build()
-   ```
+### 3. **Model Serving**（優先）
+Unity Catalogモデルをデプロイ：
+- リアルタイム推薦API
+- REST エンドポイント
+- スケーラブルな本番環境
 
-2. **Unity Catalogへのモデル登録**
-   ```python
-   # モデルをUnity Catalogに登録
-   mlflow.spark.log_model(
-       model,
-       "als-model",
-       registered_model_name="catalog.schema.sephora_recommender"
-   )
-   ```
+### 4. **ハイパーパラメータチューニング**
+```python
+from pyspark.ml.tuning import ParamGridBuilder, CrossValidator
 
-3. **コンテンツベースフィルタリングとのハイブリッド**
-   - 製品カテゴリ、ブランド、価格帯を活用
-   - ALSとコンテンツベースのスコアを組み合わせ
+paramGrid = ParamGridBuilder() \
+    .addGrid(als.rank, [10, 20, 30]) \
+    .addGrid(als.regParam, [0.01, 0.1, 1.0]) \
+    .build()
+```
 
-4. **ユーザー属性の活用**
-   - 肌タイプ（skin_type）別の推薦
-   - 肌の色（skin_tone）に合わせた製品推薦
-   - デモグラフィック情報を考慮
+### 5. **ユーザー属性の活用**
+ハイブリッド推薦システム：
+- 肌タイプ（skin_type）別の推薦
+- 肌の色（skin_tone）に合わせた製品推薦
+- ALSとコンテンツベースのスコアを組み合わせ
 
-5. **Delta Lakeでのデータ管理**
-   ```python
-   # Delta形式で保存
-   reviews.write.format("delta").mode("overwrite").save("/delta/reviews")
-
-   # Delta形式で読み込み
-   reviews = spark.read.format("delta").load("/delta/reviews")
-   ```
-
-6. **Model Servingでリアルタイム推薦API**
-   - MLflowに登録したモデルをModel Servingにデプロイ
-   - REST APIとしてリアルタイム推薦を提供
-   - Databricks Workflowsでの定期実行・再トレーニング
-
-7. **A/Bテストフレームワーク**
-   - 異なるアルゴリズムの効果測定
-   - 推薦の多様性とクリック率のトレードオフ分析
+### 6. **A/Bテスト**
+推薦アルゴリズムの効果測定：
+- クリック率の向上
+- コンバージョン率の改善
+- ユーザーエンゲージメントの分析
 
 ## トラブルシューティング
 
@@ -320,8 +294,14 @@ MLflow UIで複数のRunを選択し、パラメータとメトリクスを比�
 ```
 Error: Path does not exist
 ```
-→ Unity Catalog Volumeのパスを確認してください
+→ Unity Catalog Volumeのパスを確認
 → データファイルが正しくアップロードされているか確認
+
+### モデル登録エラー（Signature不足）
+```
+Model passed for registration did not contain any signature
+```
+→ ノートブックを最新版に更新（signatureは自動生成されます）
 
 ### メモリ不足エラー
 - クラスタのサイズを大きくする
@@ -332,12 +312,7 @@ Error: Path does not exist
 - `maxIter` を増やす（10 → 20）
 - `rank` を調整する（デフォルトは10）
 - データの品質を確認
-- 外れ値（極端に低い/高い評価）を除去
-
-### 実行時間が長い場合
-- クラスタのサイズを大きくする
-- データをキャッシュ: `ratings.cache()`
-- チェックポイント間隔を調整
+- 外れ値を除去
 
 ## 参考資料
 
@@ -345,6 +320,7 @@ Error: Path does not exist
 - [Sephora Dataset on Kaggle](https://www.kaggle.com/datasets/nadyinky/sephora-products-and-skincare-reviews)
 - [Databricks Machine Learning](https://docs.databricks.com/machine-learning/index.html)
 - [MLflow Documentation](https://mlflow.org/docs/latest/index.html)
+- [Unity Catalog](https://docs.databricks.com/data-governance/unity-catalog/index.html)
 
 ## ライセンス
 
